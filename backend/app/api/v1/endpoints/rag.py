@@ -10,7 +10,12 @@ from app.db.session import get_db
 from app.models.document_chunk import DocumentChunk
 from app.models.document import Document
 from app.models.user import User
-from app.providers.exceptions import ProviderError
+from app.providers.exceptions import (
+    ProviderConfigurationError,
+    ProviderError,
+    ProviderRateLimitError,
+    ProviderUnavailableError,
+)
 from app.rag.qa import RAGQuestionAnsweringService
 from app.rag.retrieval import RAGRetrievalService
 from app.schemas.rag import (
@@ -147,8 +152,11 @@ async def ask_question(
             rerank=request.rerank,
         )
     except ProviderError as exc:
+        code = 429 if isinstance(exc, ProviderRateLimitError) else (
+            503 if isinstance(exc, (ProviderConfigurationError, ProviderUnavailableError)) else 502
+        )
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The configured language model provider is unavailable.",
+            status_code=code,
+            detail=str(exc),
         ) from exc
     return RAGAnswerResponse(question=request.query, **result)

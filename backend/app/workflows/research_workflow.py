@@ -281,6 +281,18 @@ class ResearchWorkflow:
                             for item in result.get("data_analysis_results", [])[:20]
                         ]
                     } if node_name == "data_analyst" else {}),
+                    **({
+                        "document_findings": [
+                            {
+                                **{key: value for key, value in item.items() if key != "relevant_passages"},
+                                "relevant_passages": [
+                                    {**passage, "content": str(passage.get("content", ""))[:6000]}
+                                    for passage in item.get("relevant_passages", [])[:8]
+                                ],
+                            }
+                            for item in result.get("document_findings", [])[:20]
+                        ]
+                    } if node_name == "document_analysis" else {}),
                 },
                 error_message=(
                     "; ".join(

@@ -29,7 +29,7 @@ def test_provider_selection(monkeypatch):
         "settings",
         Settings(
             DATABASE_URL="postgresql+psycopg://db",
-            SECRET_KEY="secret",
+            SECRET_KEY="test-secret-key-that-is-long-enough-for-validation",
             LLM_PROVIDER="ollama",
         ),
     )
@@ -43,7 +43,7 @@ def test_invalid_provider_configuration():
     with pytest.raises(ValidationError, match="LLM_PROVIDER"):
         Settings(
             DATABASE_URL="postgresql+psycopg://db",
-            SECRET_KEY="secret",
+            SECRET_KEY="test-secret-key-that-is-long-enough-for-validation",
             LLM_PROVIDER="unknown",
         )
 
@@ -62,7 +62,7 @@ def test_gemini_initialization_does_not_make_network_request():
 def test_gemini_project_default_is_supported_model():
     settings = Settings(
         DATABASE_URL="postgresql+psycopg://db",
-        SECRET_KEY="secret",
+        SECRET_KEY="test-secret-key-that-is-long-enough-for-validation",
         LLM_PROVIDER="gemini",
         GEMINI_API_KEY="test-key",
         _env_file=None,

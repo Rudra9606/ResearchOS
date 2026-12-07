@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from app.agents.base import BaseAgent
-from app.schemas.report_document import ReportSection, StructuredResearchReport
+from app.schemas.report_document import ReportCitation, ReportSection, StructuredResearchReport
 from app.services.citation_service import CitationManager
 from app.services.report_service import render_report_markdown
 
@@ -19,6 +19,21 @@ class ReportWriterAgent(BaseAgent):
     async def execute(self, state: dict[str, Any]) -> dict[str, Any]:
         sources = state.get("research_sources", [])
         citations = CitationManager.from_sources(sources)
+        document_findings = state.get("document_findings", []) or []
+        for index, finding in enumerate(document_findings, start=1):
+            if finding.get("status") != "completed":
+                continue
+            citation_id = f"document-{index}"
+            finding["citation_id"] = citation_id
+            for passage in finding.get("relevant_passages", []):
+                passage["citation_id"] = citation_id
+            citations.append(
+                ReportCitation(
+                    citation_id=citation_id,
+                    title=finding.get("filename") or f"Uploaded document {finding.get('document_id', '')}",
+                    source_type="uploaded document",
+                )
+            )
         try:
             if self.llm is None:
                 provider = self._get_llm()
@@ -66,8 +81,10 @@ class ReportWriterAgent(BaseAgent):
             "citation_ids": [citation.citation_id for citation in citations],
         }
         return (
-            "Create all requested report sections. For sections without evidence, "
-            "set available=false and explain that evidence is unavailable. Use "
+            "Create all requested report sections using only the supplied source "
+            "and uploaded-document evidence. For sections without evidence, "
+            "set available=false and explain that evidence is unavailable. Follow "
+            f"the requested report length ({state.get('report_length', 'standard')}). Use "
             "only citation IDs supplied in the evidence.\n\n"
             + json.dumps(evidence, ensure_ascii=True, default=str)[:50000]
         )
@@ -87,6 +104,12 @@ class ReportWriterAgent(BaseAgent):
                 f"Evidence inventory for {state.get('research_topic', '')}.",
                 citations,
             ),
+            introduction=cls._section(
+                "Introduction",
+                f"This report reviews the available evidence about {state.get('research_topic', '')}.",
+                citations,
+                available=bool(sources),
+            ),
             research_objectives=cls._section(
                 "Research Objectives",
                 "\n".join(plan.get("objectives", [])),
@@ -99,9 +122,25 @@ class ReportWriterAgent(BaseAgent):
                 citations,
                 available=bool(plan.get("subquestions")),
             ),
+            background_related_work=cls._section(
+                "Background and Related Work",
+                source_text,
+                citations,
+                available=bool(citations),
+            ),
             methodology=cls._section(
                 "Research Methodology",
                 "Sources and findings are reported as returned by the configured research workflow.",
+                citations,
+            ),
+            key_findings=cls._section_from_data(
+                "Key Findings",
+                state.get("verified_claims", []) or state.get("document_findings", []),
+                citations,
+            ),
+            detailed_analysis=cls._section_from_data(
+                "Detailed Analysis",
+                state.get("verified_claims", []) + state.get("document_findings", []),
                 citations,
             ),
             web_research_findings=cls._section(
@@ -136,6 +175,12 @@ class ReportWriterAgent(BaseAgent):
                 if not sources
                 else "See the cited findings; no unsupported conclusion was generated.",
                 citations,
+            ),
+            future_research_directions=cls._section(
+                "Future Research Directions",
+                "Further research is needed to address evidence gaps identified in this report.",
+                citations,
+                available=bool(sources),
             ),
             references=citations,
         )

@@ -27,9 +27,13 @@ class ReportSection(BaseModel):
 class StructuredResearchReport(BaseModel):
     title: str
     executive_summary: ReportSection
+    introduction: ReportSection = Field(default_factory=lambda: ReportSection(title="Introduction"))
     research_objectives: ReportSection
     research_questions: ReportSection
+    background_related_work: ReportSection = Field(default_factory=lambda: ReportSection(title="Background and Related Work"))
     methodology: ReportSection
+    key_findings: ReportSection = Field(default_factory=lambda: ReportSection(title="Key Findings"))
+    detailed_analysis: ReportSection = Field(default_factory=lambda: ReportSection(title="Detailed Analysis"))
     web_research_findings: ReportSection
     academic_research_findings: ReportSection
     document_analysis_findings: ReportSection
@@ -37,12 +41,15 @@ class StructuredResearchReport(BaseModel):
     verified_claims: ReportSection
     limitations: ReportSection
     conclusion: ReportSection
+    future_research_directions: ReportSection = Field(default_factory=lambda: ReportSection(title="Future Research Directions"))
     references: list[ReportCitation] = Field(default_factory=list)
 
 
 class ReportGenerateRequest(BaseModel):
     research_run_id: UUID
     report_format: Literal["pdf", "docx", "html"] = "pdf"
+    report_length: Literal["short", "standard", "long"] = "standard"
+    source_ids: list[UUID] | None = None
 
 
 class ReportGenerateResponse(BaseModel):

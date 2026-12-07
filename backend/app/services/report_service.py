@@ -74,9 +74,13 @@ def render_report_markdown(report: StructuredResearchReport | str) -> str:
     lines = [f"# {report.title}", ""]
     sections = [
         report.executive_summary,
+        report.introduction,
         report.research_objectives,
         report.research_questions,
+        report.background_related_work,
         report.methodology,
+        report.key_findings,
+        report.detailed_analysis,
         report.web_research_findings,
         report.academic_research_findings,
         report.document_analysis_findings,
@@ -84,6 +88,7 @@ def render_report_markdown(report: StructuredResearchReport | str) -> str:
         report.verified_claims,
         report.limitations,
         report.conclusion,
+        report.future_research_directions,
     ]
     for section in sections:
         lines.extend([f"## {section.title}", ""])

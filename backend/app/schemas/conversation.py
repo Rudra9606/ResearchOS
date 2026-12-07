@@ -56,6 +56,7 @@ class ConversationHistoryResponse(BaseModel):
 
 class ConversationAskRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=4000)
+    document_ids: list[UUID] | None = None
     max_tokens: int = Field(default=800, ge=1, le=4000)
 
 

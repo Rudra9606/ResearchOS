@@ -14,8 +14,11 @@ from app.api.v1.endpoints import verified_claims
 from app.api.v1.endpoints import rag
 from app.api.v1.endpoints import knowledge_graph
 from app.api.v1.endpoints import jobs
+from app.api.v1.endpoints import dashboard
 
 api_router = APIRouter()
+
+api_router.include_router(dashboard.router, prefix="/dashboard", tags=["Dashboard"])
 
 api_router.include_router(
     research.router,

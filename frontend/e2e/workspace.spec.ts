@@ -17,6 +17,7 @@ test.beforeEach(async ({ page }) => {
     const method = request.method();
     if (path === "users/") return route.fulfill({ status: 401, json: { detail: "Not signed in" } });
     if (path === "auth/login" && method === "POST") return route.fulfill({ json: { message: "Login successful", user } });
+    if (path === "dashboard/summary") return route.fulfill({ json: { total_projects: 1, research_runs: activeRun ? 1 : 0, completed_runs: activeRun?.status === "completed" ? 1 : 0, sources_collected: 0, verified_claims: 0, uploaded_documents: uploadedDocument ? 1 : 0, generated_reports: generatedReport ? 1 : 0, recent_research: [], recent_reports: generatedReport ? [{ ...generatedReport, project_name: project.title, research_status: "completed", has_file: true, created_at: "2026-11-18T00:00:00Z" }] : [] } });
     if (path === "projects/" && method === "GET") return route.fulfill({ json: { total: currentProject ? 1 : 0, projects: currentProject ? [currentProject] : [] } });
     if (path === "projects/project-1" && method === "PUT") {
       if (!currentProject) return route.fulfill({ status: 404, json: { detail: "Project not found" } });
@@ -89,6 +90,35 @@ test("shows that the project has no active research run yet", async ({ page }) =
   await page.getByRole("button", { name: /Research runs/ }).click();
   await expect(page.getByText("No runs yet. Start with a focused question.")).toBeVisible();
   await expect(page.getByRole("button", { name: "New research run" })).toBeVisible();
+});
+
+test("asks project documents using the conversation API query schema", async ({ page }) => {
+  let submittedQuery: unknown;
+  let submittedDocuments: unknown;
+  await page.route("**/api/conversations/conversation-1/ask", async (route) => {
+    const body = route.request().postDataJSON();
+    submittedQuery = body.query;
+    submittedDocuments = body.document_ids;
+    return route.fulfill({ json: {
+      user_message: { id: "message-2", conversation_id: "conversation-1", role: "user", content: submittedQuery, created_at: "2026-11-18T00:00:00Z" },
+      assistant_message: { id: "message-3", conversation_id: "conversation-1", role: "assistant", content: "The document supports this finding [1].", created_at: "2026-11-18T00:00:01Z" },
+      citations: [{ citation: "[1]", document_filename: "notes.txt", chunk_index: 0 }], evidence_sufficient: true,
+    } });
+  });
+  await page.goto("/");
+  await page.getByLabel("Email address").fill(user.email);
+  await page.getByLabel("Password").fill("test-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Document library" }).click();
+  await page.locator('input[name="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("A document about study outcomes.") });
+  await page.getByRole("button", { name: "Upload document" }).click();
+  await page.getByRole("button", { name: "Ask your documents" }).first().click();
+  await page.getByLabel("Project documents").selectOption("document-1");
+  await page.getByLabel("Your question").fill("What does the uploaded paper say?");
+  await page.getByRole("button", { name: "Ask with evidence" }).click();
+  await expect(page.getByText("The document supports this finding [1].")).toBeVisible();
+  expect(submittedQuery).toBe("What does the uploaded paper say?");
+  expect(submittedDocuments).toEqual(["document-1"]);
 });
 
 test("queues research and displays its completed status", async ({ page }) => {

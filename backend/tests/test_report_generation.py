@@ -95,6 +95,10 @@ def test_report_writer_fallback_marks_unavailable_sections():
     assert state["report_generation_status"] == "completed"
     assert state["structured_report"]["web_research_findings"]["available"] is False
     assert "Insufficient evidence" in state["report_content"]
+    assert "## Introduction" in state["report_content"]
+    assert "## Background and Related Work" in state["report_content"]
+    assert "## Detailed Analysis" in state["report_content"]
+    assert "## Future Research Directions" in state["report_content"]
 
 
 def test_report_writer_replaces_untrusted_model_references():
@@ -121,6 +125,34 @@ def test_report_writer_replaces_untrusted_model_references():
         )
     )
     assert state["structured_report"]["references"][0]["title"] == "Trusted"
+
+
+def test_report_writer_includes_uploaded_document_citations():
+    observed = {}
+
+    class Provider:
+        async def generate_structured(self, prompt, response_model, **kwargs):
+            observed["prompt"] = prompt
+            return sample_report()
+
+    state = asyncio.run(
+        ReportWriterAgent(llm=Provider()).execute(
+            {
+                "research_topic": "Document evidence",
+                "research_sources": [],
+                "document_findings": [{
+                    "document_id": "doc-1",
+                    "filename": "study.pdf",
+                    "status": "completed",
+                    "summary": "The document gives trial results.",
+                    "relevant_passages": [{"content": "Measured outcome data."}],
+                }],
+            }
+        )
+    )
+    assert "document-1" in observed["prompt"]
+    assert state["structured_report"]["references"][0]["title"] == "study.pdf"
+    assert "study.pdf" in state["report_content"]
 
 
 @pytest.mark.parametrize(

@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from app.db.session import get_db
 from app.crud.research_report import (
@@ -22,6 +23,7 @@ from app.schemas.research_report import (
 )
 from app.core.dependencies import get_current_user
 from app.models.user import User
+from app.models.document import Document
 from app.schemas.report_document import (
     ReportGenerateRequest,
     ReportGenerateResponse,
@@ -46,8 +48,36 @@ async def generate_report_endpoint(
     run = get_research_run_by_id(db, request.research_run_id, current_user.id)
     if run is None:
         raise HTTPException(status_code=404, detail="Research run not found or access denied.")
+    run_sources = list(run.sources)
+    if request.source_ids is not None:
+        source_by_id = {source.id: source for source in run_sources}
+        if len(set(request.source_ids)) != len(request.source_ids) or any(
+            source_id not in source_by_id for source_id in request.source_ids
+        ):
+            raise HTTPException(status_code=404, detail="One or more selected sources were not found for this research run.")
+        run_sources = [source_by_id[source_id] for source_id in request.source_ids]
+    document_findings = []
+    data_analysis_results = []
+    for execution in run.agent_executions:
+        output = execution.output_data or {}
+        data_analysis_results.extend(output.get("analysis_results", []))
+        for finding in output.get("document_findings", []):
+            try:
+                document_id = UUID(str(finding.get("document_id")))
+            except (TypeError, ValueError):
+                continue
+            document = db.scalar(select(Document).where(
+                Document.id == document_id,
+                Document.user_id == current_user.id,
+                Document.project_id == run.project_id,
+            ))
+            if document is not None:
+                document_findings.append({**finding, "filename": document.filename})
     state = {
         "research_topic": run.research_topic,
+        "report_length": request.report_length,
+        "document_findings": document_findings,
+        "data_analysis_results": data_analysis_results,
         "research_sources": [
             {
                 "title": source.title,
@@ -58,7 +88,7 @@ async def generate_report_endpoint(
                 "publisher": source.publisher,
                 "summary": source.summary,
             }
-            for source in run.sources
+            for source in run_sources
         ],
         "verified_claims": [
             {

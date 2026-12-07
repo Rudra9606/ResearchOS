@@ -21,7 +21,13 @@ from app.schemas.conversation import (
 from app.crud.message import create_conversation_turn, get_recent_conversation_messages
 from app.core.dependencies import get_current_user
 from app.models.user import User
-from app.providers.exceptions import ProviderError
+from app.models.document import Document
+from app.providers.exceptions import (
+    ProviderConfigurationError,
+    ProviderError,
+    ProviderRateLimitError,
+    ProviderUnavailableError,
+)
 from app.rag.qa import RAGQuestionAnsweringService
 from app.rag.retrieval import RAGRetrievalService
 
@@ -43,6 +49,14 @@ async def ask_in_conversation(
     previous_messages = get_recent_conversation_messages(
         db, conversation_id, current_user.id, limit=12
     )
+    if request.document_ids:
+        owned_documents = db.query(Document.id).filter(
+            Document.user_id == current_user.id,
+            Document.project_id == conversation.project_id,
+            Document.id.in_(request.document_ids),
+        ).count()
+        if owned_documents != len(set(request.document_ids)):
+            raise HTTPException(status_code=404, detail="One or more documents were not found.")
     history = "\n".join(
         f"{message.role}: {message.content[:2000]}" for message in previous_messages
     )[-12000:]
@@ -51,13 +65,17 @@ async def ask_in_conversation(
             request.query,
             user_id=current_user.id,
             project_id=conversation.project_id,
+            document_ids=request.document_ids,
             max_tokens=request.max_tokens,
             conversation_context=history or None,
         )
     except ProviderError as exc:
+        code = 429 if isinstance(exc, ProviderRateLimitError) else (
+            503 if isinstance(exc, (ProviderConfigurationError, ProviderUnavailableError)) else 502
+        )
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The configured language model provider is unavailable.",
+            status_code=code,
+            detail=str(exc),
         ) from exc
 
     answer = result["answer"]

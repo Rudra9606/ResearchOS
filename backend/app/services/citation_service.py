@@ -69,9 +69,13 @@ class CitationManager:
         valid_ids = {citation.citation_id for citation in report.references}
         for section in (
             report.executive_summary,
+            report.introduction,
             report.research_objectives,
             report.research_questions,
+            report.background_related_work,
             report.methodology,
+            report.key_findings,
+            report.detailed_analysis,
             report.web_research_findings,
             report.academic_research_findings,
             report.document_analysis_findings,
@@ -79,6 +83,7 @@ class CitationManager:
             report.verified_claims,
             report.limitations,
             report.conclusion,
+            report.future_research_directions,
         ):
             section.evidence_ids = [
                 evidence_id for evidence_id in section.evidence_ids
